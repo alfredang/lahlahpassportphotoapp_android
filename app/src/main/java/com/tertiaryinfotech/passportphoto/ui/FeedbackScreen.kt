@@ -83,7 +83,7 @@ fun FeedbackScreen() {
             Button(
                 onClick = {
                     val body = buildString {
-                        append("Feedback on the Passport Photo app:\n")
+                        append("Feedback on the LahLah Passport Photo app:\n")
                         if (title.isNotBlank()) append("*").append(title.trim()).append("*\n")
                         append(message.trim())
                     }

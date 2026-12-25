@@ -67,9 +67,9 @@ fun AboutScreen() {
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Passport Photo", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text("LahLah Passport Photo", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                     Text(
-                        "Turn a selfie into a clean, compliant passport photo. Passport Photo removes the " +
+                        "Turn a selfie into a clean, compliant passport photo. LahLah Passport Photo removes the " +
                             "background, filters out distractions, and crops your photo to the official size " +
                             "for your chosen country — all processed privately on your device.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -113,7 +113,7 @@ fun AboutScreen() {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        "Your photos never leave your device. Passport Photo has no accounts and collects " +
+                        "Your photos never leave your device. LahLah Passport Photo has no accounts and collects " +
                             "no data — capture, background removal, and cropping all happen on-device.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp,

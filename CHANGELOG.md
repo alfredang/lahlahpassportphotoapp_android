@@ -1,7 +1,12 @@
 # Changelog
 
-All notable changes to the Passport Photo Android app are documented here.
+All notable changes to the LahLah Passport Photo Android app (Tertiary Passport Photo until 1.2.0) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
+
+## [1.3.0] — 2026-12-25 · versionCode 4
+
+### Changed
+- Tertiary Passport Photo is now LahLah Passport Photo, with a new icon that matches the LahLah family of apps. Everything else works as before, and your saved photos stay where they are.
 
 ## [1.2.0] — 2026-12-04 · versionCode 3
 

@@ -1,4 +1,4 @@
-# Passport Photo 📸 (Android)
+# LahLah Passport Photo 📸 (Android)
 
 <p><a href="https://play.google.com/store/apps/details?id=com.tertiaryinfotech.passportphotoapp"><img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="80"></a></p>
 
@@ -11,13 +11,15 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 [![Get it on Google Play](https://img.shields.io/badge/Google%20Play-Get%20it%20now-34A853?logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=com.tertiaryinfotech.passportphotoapp)
 
-**[Get Tertiary Passport Photo on Google Play →](https://play.google.com/store/apps/details?id=com.tertiaryinfotech.passportphotoapp)** · package `com.tertiaryinfotech.passportphotoapp`
+**[Get LahLah Passport Photo on Google Play →](https://play.google.com/store/apps/details?id=com.tertiaryinfotech.passportphotoapp)** · package `com.tertiaryinfotech.passportphotoapp`
 
 <p align="center">
-  <img src="screenshot.png" alt="Passport Photo: home screen" width="300" />
+  <img src="screenshot.png" alt="LahLah Passport Photo: home screen" width="300" />
 </p>
 
-The Android sibling of the iOS app [Tertiary Passport Photo](https://apps.apple.com/us/app/tertiary-passport-photo/id6782430909) — same features, built natively with Kotlin, Jetpack Compose, and Google ML Kit.
+The Android sibling of the iOS app [LahLah Passport Photo](https://apps.apple.com/app/id6782430909) — same features, built natively with Kotlin, Jetpack Compose, and Google ML Kit.
+
+Formerly **Tertiary Passport Photo**.
 
 ## ✨ Features
 
@@ -83,8 +85,8 @@ For countries that reject edited photos (and whenever "Replace background with w
 ### Build & Run
 
 ```bash
-git clone https://github.com/alfredang/passportphotoapp_android.git
-cd passportphotoapp_android
+git clone https://github.com/alfredang/lahlahpassportphotoapp_android.git
+cd lahlahpassportphotoapp_android
 
 ./gradlew :app:assembleDebug
 # APK: app/build/outputs/apk/debug/app-debug.apk
@@ -108,12 +110,15 @@ RELEASE_KEY_PASSWORD=...
 ```bash
 ./gradlew :app:bundleRelease
 # AAB: app/build/outputs/bundle/release/app-release.aab
+
+scripts/play_release.py --track production --dry-run   # validate against Google Play
+scripts/play_release.py --track production             # publish
 ```
 
 ## 📁 Project Structure
 
 ```
-passportphotoapp_android/
+lahlahpassportphotoapp_android/
 ├── app/
 │   ├── build.gradle.kts                 # Module config + release signing
 │   └── src/main/
@@ -137,17 +142,23 @@ passportphotoapp_android/
 │               ├── AboutScreen.kt       # About tab (app info, privacy policy & terms links)
 │               └── Theme.kt             # Design tokens (Material 3)
 ├── gradle/libs.versions.toml            # Version catalog
+├── scripts/play_release.py              # Publishes the listing, images and AAB to Google Play
+├── store/                               # Play listing text, icon, feature graphic, screenshots
 ├── CHANGELOG.md                         # Release notes (source of truth for Play)
 └── PRIVACY.md                           # Privacy policy (on-device, no data collection)
 ```
 
+## 🎨 App Icon
+
+The icon belongs to the LahLah family: cream paper, a white disc, an ember ring and a passport photo. The launcher and Google Play icons are drawn by `scripts/icon/make_icon.swift` in the [iOS repo](https://github.com/alfredang/lahlahpassportphotoapp); edit that script, not the PNGs. The package name stays `com.tertiaryinfotech.passportphotoapp`, so installed copies update in place.
+
 ## 🔒 Privacy
 
-Passport Photo never sends your images anywhere. Capture, checks, background removal, cropping, and export all happen locally on your device. See [PRIVACY.md](PRIVACY.md) and the Tertiary Infotech [privacy policy](https://www.tertiaryinfotech.com/privacy) and [terms](https://www.tertiaryinfotech.com/terms).
+LahLah Passport Photo never sends your images anywhere. Capture, checks, background removal, cropping, and export all happen locally on your device. See [PRIVACY.md](PRIVACY.md) and the Tertiary Infotech [privacy policy](https://www.tertiaryinfotech.com/privacy) and [terms](https://www.tertiaryinfotech.com/terms).
 
 ## 🍎 iOS Version
 
-The iOS app is available on the App Store: [Tertiary Passport Photo](https://apps.apple.com/us/app/tertiary-passport-photo/id6782430909).
+The iOS app is available on the App Store: [LahLah Passport Photo](https://apps.apple.com/app/id6782430909).
 
 ## 🙏 Acknowledgements
 

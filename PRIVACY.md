@@ -1,8 +1,8 @@
-# Privacy Policy — Passport Photo (Android)
+# Privacy Policy — LahLah Passport Photo (Android)
 
 _Last updated: 6 July 2026_
 
-**Passport Photo** ("the app"), developed by **Tertiary Infotech Academy Pte. Ltd.**, is designed to be private by default.
+**LahLah Passport Photo** ("the app"), developed by **Tertiary Infotech Academy Pte. Ltd.**, is designed to be private by default.
 
 ## Data collection
 
