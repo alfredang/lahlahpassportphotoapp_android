@@ -3,6 +3,16 @@
 All notable changes to the LahLah Passport Photo Android app (Tertiary Passport Photo until 1.2.0) are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com).
 
+## [1.4.0] — 2026-12-26 · versionCode 5
+
+### Added
+- Photo tab: every photo you make is kept on your phone, ready to open, edit, save, share or print again.
+- Crop, filters and background: move, zoom and straighten, pick a filter, or make the background white. Edits can be undone.
+- Settings: light, dark or system theme, default country, and delete all photos.
+
+### Changed
+- New warm look in the LahLah colors, with four tabs: Create, Photo, Feedback and Settings.
+
 ## [1.3.0] — 2026-12-25 · versionCode 4
 
 ### Changed

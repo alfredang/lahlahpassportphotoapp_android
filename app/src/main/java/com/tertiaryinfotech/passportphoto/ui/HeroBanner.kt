@@ -44,7 +44,7 @@ fun HeroBanner() {
         Modifier
             .fillMaxWidth()
             .clip(Brand.CardShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF006BF2), Color(0xFF5C45ED))))
+            .background(Brush.linearGradient(listOf(Brand.Ember, Color(0xFF9E3D0F))))
             .semantics(mergeDescendants = true) {
                 contentDescription = "Passport photos, right the first time. Checked against official rules. " +
                     "Printed on 4 by 6. All on your phone."

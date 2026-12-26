@@ -34,7 +34,10 @@ Formerly **Tertiary Passport Photo**.
 - **Photo check** — every result is checked for one face, head level and facing the camera, eyes open and a neutral expression, head size and position, even lighting, and a plain, light background, with what to fix. Links to the official rules for Singapore, the US and the UK.
 - **Live camera coach** — a one-line hint (move closer, center your face, keep your head level, look straight at the camera) and a green oval when the pose is right.
 - **Save to Gallery or Share** directly from the app.
-- **Feedback & About tabs** — message us on WhatsApp, view app/developer info.
+- **Photo tab** — every photo you make is kept on the device, so you can open, edit, save, share, print or delete it later.
+- **Crop, filters and background** — move, zoom and straighten, pick one of the filters, or switch background replacement on or off. Edits never touch the original, so they can be changed or undone. Filters change the person only, so a replaced background stays white.
+- **Settings** — light (default), dark or system theme, default country, whether photos are kept, delete all, privacy policy and terms.
+- **Feedback tab** — message us on WhatsApp.
 - **Privacy first** — every image is processed on-device. Nothing is uploaded.
 
 ## 📐 Supported Countries
@@ -121,6 +124,8 @@ scripts/play_release.py --track production             # publish
 lahlahpassportphotoapp_android/
 ├── app/
 │   ├── build.gradle.kts                 # Module config + release signing
+│   ├── src/test/                        # Unit tests (crop maths, filters, library)
+│   ├── src/androidTest/                 # Walkthrough of every tab + store captures (drawn portrait)
 │   └── src/main/
 │       ├── AndroidManifest.xml
 │       ├── res/                         # Launcher icons, theme, FileProvider paths
@@ -128,18 +133,24 @@ lahlahpassportphotoapp_android/
 │           ├── MainActivity.kt          # App entry point
 │           ├── PhotoSpec.kt             # Per-country sizes, edit policy and background rule
 │           ├── PassportPhotoProcessor.kt# ML Kit face detection, segmentation + crop engine
+│           ├── PhotoEdits.kt            # Crop, straighten and filter values, applied without changing the original
+│           ├── PhotoLibrary.kt          # Photos kept on the device (source, result and edits)
+│           ├── PhotoSession.kt          # One photo being made or edited + app view model
+│           ├── AppSettings.kt           # Theme, default country, keep photos
 │           ├── PhotoCheck.kt            # Photo checklist (pose, eyes, framing, lighting, background)
 │           ├── LiveFaceCoach.kt         # Live pose coaching from camera frames
 │           ├── PrintSheet.kt            # 4×6 in print-sheet layout and rendering
 │           ├── ImageIO.kt               # Decode / save (300 DPI) / share helpers
 │           └── ui/
-│               ├── RootScreen.kt        # Bottom nav: Photo · Feedback · About
-│               ├── MakePhotoScreen.kt   # Main flow: hero, country picker, background switch, actions
+│               ├── RootScreen.kt        # Bottom nav: Create · Photo · Feedback · Settings
+│               ├── CreateScreen.kt      # Create tab: hero, country picker, background switch, actions
 │               ├── HeroBanner.kt        # Home-screen banner with mock passport photos
 │               ├── CameraScreen.kt      # CameraX capture + oval guide + live hint
 │               ├── ResultScreen.kt      # Preview, photo check, single photo / 4×6 print, save & share
 │               ├── FeedbackScreen.kt    # Feedback tab (WhatsApp)
-│               ├── AboutScreen.kt       # About tab (app info, privacy policy & terms links)
+│               ├── PhotosScreen.kt      # Photo tab (all kept photos)
+│               ├── PhotoEditorScreen.kt # Crop, filters and background editor
+│               ├── SettingsScreen.kt    # Settings tab (theme, default country, photos, privacy, about)
 │               └── Theme.kt             # Design tokens (Material 3)
 ├── gradle/libs.versions.toml            # Version catalog
 ├── scripts/play_release.py              # Publishes the listing, images and AAB to Google Play

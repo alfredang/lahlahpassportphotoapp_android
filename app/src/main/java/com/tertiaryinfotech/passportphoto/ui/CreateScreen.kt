@@ -1,6 +1,6 @@
 package com.tertiaryinfotech.passportphoto.ui
 
-import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,7 +33,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -55,47 +54,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tertiaryinfotech.passportphoto.ImageIO
-import com.tertiaryinfotech.passportphoto.PassportPhotoProcessor
+import com.tertiaryinfotech.passportphoto.PhotoSession
 import com.tertiaryinfotech.passportphoto.PhotoSpec
-import com.tertiaryinfotech.passportphoto.ProcessedPhoto
 import kotlinx.coroutines.launch
 
 /** The main passport-photo creation flow. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MakePhotoScreen() {
+fun CreateScreen(session: PhotoSession, onEdit: (PhotoSession) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val processor = remember { PassportPhotoProcessor() }
-
-    var sourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var result by remember { mutableStateOf<ProcessedPhoto?>(null) }
-    var spec by remember { mutableStateOf(PhotoSpec.DEFAULT) }
-    var isProcessing by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
     var showCamera by remember { mutableStateOf(false) }
-    /**
-     * Off = keep the photo's own background, with no digital edits. Defaults to the country's
-     * rule: off for countries that reject altered photos (US, UK, Singapore...).
-     */
-    var replaceBackground by remember { mutableStateOf(PhotoSpec.DEFAULT.allowsBackgroundReplacement) }
-    fun selectSpec(newSpec: PhotoSpec) {
-        spec = newSpec
-        replaceBackground = newSpec.allowsBackgroundReplacement
-    }
-
-    fun process(bitmap: Bitmap, withSpec: PhotoSpec) {
-        isProcessing = true
-        errorMessage = null
-        scope.launch {
-            try {
-                result = processor.process(bitmap, withSpec, replaceBackground)
-            } catch (e: Exception) {
-                errorMessage = e.message ?: "Something went wrong. Try another photo."
-            }
-            isProcessing = false
-        }
-    }
 
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -103,49 +71,28 @@ fun MakePhotoScreen() {
         if (uri != null) {
             scope.launch {
                 val bitmap = ImageIO.decode(context, uri)
-                if (bitmap != null) {
-                    sourceBitmap = bitmap
-                    process(bitmap, spec)
-                } else {
-                    errorMessage = "That image couldn't be read. Try another photo."
-                }
+                if (bitmap != null) session.start(bitmap)
+                else session.errorMessage = "That image couldn't be read. Try another photo."
             }
         }
     }
 
     if (showCamera) {
+        BackHandler { showCamera = false }
         CameraScreen(
             onCapture = { bitmap ->
                 showCamera = false
-                sourceBitmap = bitmap
-                process(bitmap, spec)
+                session.start(bitmap)
             },
             onClose = { showCamera = false },
         )
         return
     }
 
-    val current = result
-    if (current != null) {
-        ResultScreen(
-            image = current.bitmap,
-            checks = current.checks,
-            spec = spec,
-            onChangeSpec = { newSpec ->
-                selectSpec(newSpec)
-                sourceBitmap?.let { process(it, newSpec) }
-            },
-            replaceBackground = replaceBackground,
-            onChangeBackground = { replace ->
-                replaceBackground = replace
-                sourceBitmap?.let { process(it, spec) }
-            },
-            onRetake = {
-                sourceBitmap = null
-                result = null
-            },
-            isProcessing = isProcessing,
-        )
+    ErrorDialog(session)
+
+    if (session.result != null) {
+        ResultScreen(session, title = "Your Photo", onEdit = { onEdit(session) }, onStartOver = session::clear)
         return
     }
 
@@ -159,8 +106,8 @@ fun MakePhotoScreen() {
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 HeroBanner()
-                CountryPicker(spec = spec, onSelect = { selectSpec(it) })
-                BackgroundToggle(replaceBackground, spec, onChange = { replaceBackground = it })
+                CountryPicker(spec = session.spec, onSelect = session::choose)
+                BackgroundToggle(session.replaceBackground, session.spec, onChange = session::changeBackground)
                 ActionButtons(
                     onTakeSelfie = { showCamera = true },
                     onPickLibrary = {
@@ -172,19 +119,23 @@ fun MakePhotoScreen() {
                 TipsCard()
             }
 
-            if (isProcessing) {
+            if (session.isProcessing) {
                 ProcessingOverlay()
             }
         }
     }
+}
 
-    errorMessage?.let { message ->
+/** Says why a photo could not be made. */
+@Composable
+fun ErrorDialog(session: PhotoSession) {
+    session.errorMessage?.let { message ->
         AlertDialog(
-            onDismissRequest = { errorMessage = null },
+            onDismissRequest = { session.errorMessage = null },
             title = { Text("Couldn't Process Photo") },
             text = { Text(message) },
             confirmButton = {
-                TextButton(onClick = { errorMessage = null }) { Text("OK") }
+                TextButton(onClick = { session.errorMessage = null }) { Text("OK") }
             },
         )
     }
@@ -267,7 +218,7 @@ fun BackgroundToggle(replaceBackground: Boolean, spec: PhotoSpec, onChange: (Boo
                 Switch(
                     checked = replaceBackground,
                     onCheckedChange = onChange,
-                    colors = SwitchDefaults.colors(checkedTrackColor = Brand.Accent),
+                    colors = SwitchDefaults.colors(checkedTrackColor = Brand.Accent, checkedThumbColor = Color.White),
                 )
             }
             if (replaceBackground && !spec.allowsBackgroundReplacement) {

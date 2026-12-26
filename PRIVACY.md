@@ -1,6 +1,6 @@
 # Privacy Policy — LahLah Passport Photo (Android)
 
-_Last updated: 6 July 2026_
+_Last updated: 26 December 2026_
 
 **LahLah Passport Photo** ("the app"), developed by **Tertiary Infotech Academy Pte. Ltd.**, is designed to be private by default.
 
@@ -17,6 +17,15 @@ Every photo you capture or select is processed **entirely on your device**:
 - Cropping and export happen locally.
 
 **No image ever leaves your device.** The app has no server and makes no network calls with your content.
+
+## Photos kept on your device
+
+Finished photos, with the picture each was made from, are kept inside the app so you can open and edit them again in the Photo tab.
+
+- They stay on your device. They are not uploaded, and they are not included in device backups.
+- Delete one photo from its page, or all of them with **Delete All Photos** in Settings.
+- Turn off **Keep photos in the Photo tab** in Settings to stop new photos being kept.
+- Uninstalling the app removes them all. Copies you saved to your gallery are not affected.
 
 ## Permissions
 

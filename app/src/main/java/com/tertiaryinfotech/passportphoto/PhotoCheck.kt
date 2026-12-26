@@ -89,8 +89,9 @@ object PhotoChecker {
         output: Bitmap,
         spec: PhotoSpec,
         replacedBackground: Boolean,
-        cropRect: RectF,
-        placedRect: RectF,
+        cropRect: Crop,
+        placedRect: Crop,
+        edits: PhotoEdits = PhotoEdits(),
     ): List<PhotoCheck> {
         val list = mutableListOf<PhotoCheck>()
         val pass = PhotoCheck.Status.PASS
@@ -98,8 +99,8 @@ object PhotoChecker {
         val fail = PhotoCheck.Status.FAIL
 
         // Digital editing.
-        list += if (replacedBackground) {
-            if (spec.allowsBackgroundReplacement) {
+        if (replacedBackground) {
+            list += if (spec.allowsBackgroundReplacement) {
                 PhotoCheck("edit", "Background replaced with white", "Accepted for ${spec.country} photos.", pass)
             } else {
                 PhotoCheck(
@@ -109,8 +110,19 @@ object PhotoChecker {
                     fail,
                 )
             }
-        } else {
-            PhotoCheck("edit", "No digital edits", "Your photo is only cropped and resized.", pass)
+        } else if (edits.filter == PhotoFilter.ORIGINAL) {
+            list += PhotoCheck("edit", "No digital edits", "Your photo is only cropped and resized.", pass)
+        }
+        if (edits.filter != PhotoFilter.ORIGINAL) {
+            list += PhotoCheck(
+                "filter", "${edits.filter.title} filter applied",
+                if (spec.allowsBackgroundReplacement) {
+                    "Passport offices expect natural colours. Use the Original filter to be safe."
+                } else {
+                    "${spec.country} does not accept digitally altered photos. Use the Original filter."
+                },
+                if (spec.allowsBackgroundReplacement) warn else fail,
+            )
         }
 
         // One face.
@@ -147,17 +159,27 @@ object PhotoChecker {
         }
 
         // Framing and resolution.
-        val outside = cropRect.left < -2 || cropRect.top < -2 ||
-            cropRect.right > source.width + 2 || cropRect.bottom > source.height + 2
-        val shifted = abs(placedRect.top - cropRect.top) > cropRect.height() * 0.04f ||
-            abs(placedRect.left - cropRect.left) > cropRect.width() * 0.04f
+        val used = if (edits.changesCrop) placedRect else cropRect
+        val outside = used.left < -2 || used.top < -2 ||
+            used.right > source.width + 2 || used.bottom > source.height + 2
+        val shifted = abs(placedRect.top - cropRect.top) > cropRect.height * 0.04 ||
+            abs(placedRect.left - cropRect.left) > cropRect.width * 0.04
+        val resized = abs(placedRect.height / cropRect.height - 1) > 0.1
         list += when {
-            !replacedBackground && (outside || shifted) -> PhotoCheck(
+            edits.changesCrop && !replacedBackground && outside -> PhotoCheck(
+                "frame", "Photo doesn't fill the frame",
+                "Zoom in or move the photo in Edit so there is no blank edge.", warn,
+            )
+            edits.changesCrop && (resized || shifted) -> PhotoCheck(
+                "frame", "Head size or position changed",
+                "The automatic crop follows ${spec.country} rules. Tap Reset crop in Edit to go back to it.", warn,
+            )
+            !edits.changesCrop && !replacedBackground && (outside || shifted) -> PhotoCheck(
                 "frame", "Not enough space around your head",
                 "Step back from the camera so your head and the top of your shoulders fit with space above.",
                 warn,
             )
-            cropRect.height() < spec.pixelHeight * 0.7f ->
+            used.height < spec.pixelHeight * 0.7 ->
                 PhotoCheck("frame", "Low resolution", "Move closer or use a sharper photo so it prints clearly.", warn)
             else -> PhotoCheck("frame", "Head size and position", "Sized to ${spec.country} rules.", pass)
         }

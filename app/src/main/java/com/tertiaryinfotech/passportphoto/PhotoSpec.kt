@@ -100,5 +100,7 @@ data class PhotoSpec(
         )
 
         val DEFAULT = SINGAPORE
+
+        fun byId(id: String?): PhotoSpec = ALL.firstOrNull { it.id == id } ?: DEFAULT
     }
 }

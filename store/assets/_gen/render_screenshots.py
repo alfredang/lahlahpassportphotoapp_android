@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Frame raw emulator captures as Play screenshots in the LahLah family style.
 
-  python3 store/assets/_gen/render_screenshots.py <folder with home.png countries.png sheet.png privacy.png>
+  python3 store/assets/_gen/render_screenshots.py <folder with the store-*.png captures>
 
-The inputs are raw 1080x2400 captures. Use a drawn portrait, never a real person's photo.
+The inputs are raw 1080x2400 captures from the StoreScreenshots instrumentation test, which uses a
+drawn portrait, never a real person's photo.
 Needs Pillow and Playwright (Chromium).
 """
 import base64, io, os, sys
@@ -13,15 +14,18 @@ from playwright.sync_api import sync_playwright
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "screenshots")
 # source, output, title, subtitle, bottom of the capture to keep (2400 = whole screen)
 SHOTS = [("home", "1_home", "Right the first time", "Take a selfie or pick a photo", 2400),
-         ("countries", "2_countries", "Ten country sizes", "Singapore, US, UK, Schengen and more", 2400),
-         ("sheet", "3_print", "Print at home", "Up to six photos on one 4×6 sheet", 1645),
-         ("privacy", "4_privacy", "Private by design", "Your photos never leave your phone", 2400)]
+         ("photos", "2_photos", "All your photos", "Open, edit and print them again", 2400),
+         ("crop", "3_crop", "Crop it your way", "Move, zoom and straighten", 2400),
+         ("filters", "4_filters", "Filters and background", "With a warning where edits are not accepted", 2400),
+         ("sheet", "5_print", "Print at home", "Up to six photos on one 4×6 sheet", 1555),
+         ("countries", "6_countries", "Ten country sizes", "Singapore, US, UK, Schengen and more", 2400),
+         ("settings", "7_settings", "Private by design", "Your photos never leave your phone", 2400)]
 FONT = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
     for source, name, title, sub, bottom in SHOTS:
-        raw = Image.open(os.path.join(sys.argv[1], source + ".png")).convert("RGB").crop((0, 80, 1080, bottom))
+        raw = Image.open(os.path.join(sys.argv[1], "store-" + source + ".png")).convert("RGB").crop((0, 80, 1080, bottom))
         buffer = io.BytesIO(); raw.save(buffer, "PNG")
         uri = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
         # A cropped capture runs off the bottom edge of the picture.

@@ -1,6 +1,5 @@
 package com.tertiaryinfotech.passportphoto.ui
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -19,24 +18,30 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -48,7 +53,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tertiaryinfotech.passportphoto.ImageIO
 import com.tertiaryinfotech.passportphoto.PhotoCheck
+import com.tertiaryinfotech.passportphoto.PhotoSession
 import com.tertiaryinfotech.passportphoto.PhotoSpec
 import com.tertiaryinfotech.passportphoto.PrintSheet
 import kotlinx.coroutines.launch
@@ -66,15 +74,19 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ResultScreen(
-    image: Bitmap,
-    checks: List<PhotoCheck>,
-    spec: PhotoSpec,
-    onChangeSpec: (PhotoSpec) -> Unit,
-    replaceBackground: Boolean,
-    onChangeBackground: (Boolean) -> Unit,
-    onRetake: () -> Unit,
-    isProcessing: Boolean,
+    session: PhotoSession,
+    title: String,
+    onEdit: () -> Unit,
+    /** Shows Start Over, for a new photo. */
+    onStartOver: (() -> Unit)? = null,
+    /** Shows Delete, for a kept photo. */
+    onDelete: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
 ) {
+    val photo = session.result ?: return
+    val image = photo.bitmap
+    val spec = session.spec
+    var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -91,7 +103,14 @@ fun ResultScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Your Photo", fontWeight = FontWeight.Bold) },
+                title = { Text(title, fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    onBack?.let {
+                        IconButton(onClick = it) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
@@ -143,7 +162,9 @@ fun ResultScreen(
                     }
                 }
 
-                CheckCard(checks, spec)
+                SurfaceButton("Crop, Filters & Background", Icons.Filled.Tune, enabled = session.prepared != null, onClick = onEdit)
+
+                CheckCard(photo.checks, spec)
 
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -180,10 +201,10 @@ fun ResultScreen(
                 }
 
                 Column(Modifier.fillMaxWidth()) {
-                    CountryPicker(spec = spec, onSelect = onChangeSpec, compact = true)
+                    CountryPicker(spec = spec, onSelect = session::choose, compact = true)
                 }
 
-                BackgroundToggle(replaceBackground, spec, onChange = onChangeBackground)
+                BackgroundToggle(session.replaceBackground, spec, onChange = session::changeBackground)
 
                 Column(
                     Modifier.fillMaxWidth(),
@@ -217,34 +238,12 @@ fun ResultScreen(
                         )
                     }
 
-                    Button(
-                        onClick = {
-                            scope.launch { context.startActivity(ImageIO.shareIntent(context, output)) }
-                        },
-                        shape = Brand.ButtonShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Brand.Surface,
-                            contentColor = Brand.Accent,
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                    ) {
-                        Icon(Icons.Filled.Share, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Share / Print", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    SurfaceButton("Share / Print", Icons.Filled.Share) {
+                        scope.launch { context.startActivity(ImageIO.shareIntent(context, output)) }
                     }
-
-                    Button(
-                        onClick = onRetake,
-                        shape = Brand.ButtonShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Brand.Surface,
-                            contentColor = Brand.Accent,
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Start Over", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    onStartOver?.let { SurfaceButton("Start Over", Icons.Filled.Refresh, onClick = it) }
+                    onDelete?.let {
+                        SurfaceButton("Delete Photo", Icons.Filled.Delete, color = Brand.Fail) { confirmDelete = true }
                     }
 
                     (saveState as? SaveState.Failed)?.let {
@@ -259,10 +258,49 @@ fun ResultScreen(
                 }
             }
 
-            if (isProcessing) {
+            if (session.isProcessing) {
                 ProcessingOverlay()
             }
         }
+    }
+
+    if (confirmDelete) {
+        ConfirmDelete("Delete this photo?", onConfirm = { onDelete?.invoke() }, onDismiss = { confirmDelete = false })
+    }
+}
+
+@Composable
+fun ConfirmDelete(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text("This can't be undone. Copies saved to your gallery stay there.") },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onConfirm() }) { Text("Delete", color = Brand.Fail) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Brand.Accent) } },
+    )
+}
+
+/** A full-width secondary button on a card surface. */
+@Composable
+fun SurfaceButton(
+    label: String,
+    icon: ImageVector,
+    color: Color = Brand.Accent,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = Brand.ButtonShape,
+        colors = ButtonDefaults.buttonColors(containerColor = Brand.Surface, contentColor = color),
+        modifier = Modifier.fillMaxWidth().height(54.dp),
+    ) {
+        Icon(icon, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

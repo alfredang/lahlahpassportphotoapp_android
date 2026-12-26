@@ -3,6 +3,7 @@ package com.tertiaryinfotech.passportphoto
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.RectF
 import com.google.mlkit.vision.common.InputImage
@@ -20,13 +21,22 @@ import kotlin.math.roundToInt
 
 class ProcessingException(message: String) : Exception(message)
 
+/** A photo ready to crop: the source, the image to draw and the face found in it. */
+class PreparedPhoto(
+    val source: Bitmap,
+    /** The source itself, or the person on a transparent background. */
+    val image: Bitmap,
+    val face: FaceInfo,
+    val replacedBackground: Boolean,
+)
+
 /**
  * Turns an arbitrary selfie into a compliant passport photo:
  * 1. Isolates the person with an ML Kit selfie-segmentation mask (removes background + distractors).
- * 2. Composites the person onto a pure white background.
- * 3. Crops & scales around the detected face to the chosen spec at 300 DPI.
+ * 2. Crops & scales around the detected face to the chosen spec at 300 DPI, with the user's edits.
+ * 3. Places the person on a pure white background.
  *
- * With replaceBackground off, steps 1–2 are skipped and the original pixels are kept
+ * With replaceBackground off, step 1 is skipped and the original pixels are kept
  * (for photos already taken against a plain white wall, and for countries such as the US,
  * UK and Singapore that do not accept digitally altered photos).
  *
@@ -36,47 +46,32 @@ class ProcessingException(message: String) : Exception(message)
  */
 class PassportPhotoProcessor {
 
-    suspend fun process(
-        source: Bitmap,
-        spec: PhotoSpec,
-        replaceBackground: Boolean = true,
-    ): ProcessedPhoto = withContext(Dispatchers.Default) {
-        val input = downscaleIfNeeded(source, MAX_DIMENSION)
-        // Face, pose and expression: used for the crop and for the photo check.
+    /** The slow part: finds the face and, if asked, cuts the person out. Reused while the user edits. */
+    suspend fun prepare(source: Bitmap, replaceBackground: Boolean): PreparedPhoto = withContext(Dispatchers.Default) {
+        val input = limited(source)
         val face = detectFace(input)
-        val cropRect = faceAwareCropRect(face, input, spec)
-        if (!replaceBackground) {
-            // Keep the original background: crop and scale only (no digital edits).
-            val placed = clampedInside(cropRect, input.width, input.height)
-            val photo = renderFinal(input, placed, spec)
-            return@withContext ProcessedPhoto(
-                photo,
-                PhotoChecker.checks(face, input, photo, spec, false, cropRect, placed),
-            )
-        }
-        val composited = removeBackground(input)
-        val photo = renderFinal(composited, cropRect, spec)
-        ProcessedPhoto(photo, PhotoChecker.checks(face, input, photo, spec, true, cropRect, cropRect))
+        PreparedPhoto(input, if (replaceBackground) cutOutPerson(input) else input, face, replaceBackground)
     }
 
-    /**
-     * Shifts the crop so it stays inside the photo (no white bars over the original background).
-     * A crop larger than the photo is left as is.
-     */
-    private fun clampedInside(rect: RectF, width: Int, height: Int): RectF {
-        var dx = 0f
-        var dy = 0f
-        if (rect.width() <= width) {
-            dx = rect.left.coerceIn(0f, width - rect.width()) - rect.left
-        }
-        if (rect.height() <= height) {
-            dy = rect.top.coerceIn(0f, height - rect.height()) - rect.top
-        }
-        return RectF(rect.left + dx, rect.top + dy, rect.right + dx, rect.bottom + dy)
+    /** The finished photo with its checks. */
+    suspend fun finish(
+        prepared: PreparedPhoto,
+        spec: PhotoSpec,
+        edits: PhotoEdits = PhotoEdits(),
+    ): ProcessedPhoto = withContext(Dispatchers.Default) {
+        val photo = render(prepared, spec, edits)
+        val (ideal, placed) = automaticCrop(prepared, spec)
+        ProcessedPhoto(
+            photo,
+            PhotoChecker.checks(
+                prepared.face, prepared.source, photo, spec, prepared.replacedBackground,
+                ideal, edits.cropFrom(placed), edits,
+            ),
+        )
     }
 
-    /** Segments the person and composites them over a pure white background. */
-    private suspend fun removeBackground(bitmap: Bitmap): Bitmap {
+    /** Segments the person: the photo with a transparent background. */
+    private suspend fun cutOutPerson(bitmap: Bitmap): Bitmap {
         val segmenter = Segmentation.getClient(
             SelfieSegmenterOptions.Builder()
                 .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
@@ -103,11 +98,8 @@ class PassportPhotoProcessor {
         for (i in pixels.indices) {
             val confidence = maskBuffer.float
             foregroundConfidenceTotal += confidence
-            val p = pixels[i]
-            val r = (Color.red(p) * confidence + 255f * (1f - confidence)).roundToInt().coerceIn(0, 255)
-            val g = (Color.green(p) * confidence + 255f * (1f - confidence)).roundToInt().coerceIn(0, 255)
-            val b = (Color.blue(p) * confidence + 255f * (1f - confidence)).roundToInt().coerceIn(0, 255)
-            pixels[i] = Color.rgb(r, g, b)
+            val alpha = (confidence * 255f).roundToInt().coerceIn(0, 255)
+            pixels[i] = (pixels[i] and 0x00FFFFFF) or (alpha shl 24)
         }
 
         // If almost nothing was classified as a person, treat it as "no person detected".
@@ -153,70 +145,98 @@ class PassportPhotoProcessor {
         )
     }
 
-    /** Computes the crop rectangle in top-left pixel coordinates from face geometry. */
-    private fun faceAwareCropRect(face: FaceInfo, bitmap: Bitmap, spec: PhotoSpec): RectF {
-        val bb = face.faceRect ?: return centeredCrop(bitmap.width, bitmap.height, spec)
-
-        // ML Kit's box covers roughly forehead → below chin; extend to approximate crown → chin.
-        val headHeight = bb.height() * 1.35
-        val cropHeight = headHeight / spec.headHeightFraction
-        val cropWidth = cropHeight * spec.aspectRatio
-
-        // Prefer real eye landmarks for the eye line; fall back to a fraction of the face box.
-        val eyeY = face.eyeY ?: (bb.top + bb.height() * 0.42)
-        val faceCenterX = bb.centerX().toDouble()
-
-        val cropTop = eyeY - cropHeight * (1 - spec.eyeLineFromBottom)
-        val cropLeft = faceCenterX - cropWidth / 2
-
-        return RectF(
-            cropLeft.toFloat(),
-            cropTop.toFloat(),
-            (cropLeft + cropWidth).toFloat(),
-            (cropTop + cropHeight).toFloat(),
-        )
-    }
-
-    /** Fallback: centered crop to the spec aspect ratio. */
-    private fun centeredCrop(width: Int, height: Int, spec: PhotoSpec): RectF {
-        val targetAR = spec.aspectRatio
-        var cropW = width.toDouble()
-        var cropH = cropW / targetAR
-        if (cropH > height) {
-            cropH = height.toDouble()
-            cropW = cropH * targetAR
-        }
-        val left = (width - cropW) / 2
-        val top = (height - cropH) / 2
-        return RectF(left.toFloat(), top.toFloat(), (left + cropW).toFloat(), (top + cropH).toFloat())
-    }
-
-    /** Draws the composited image into a fixed-size white canvas so the crop rect maps to the full output. */
-    private fun renderFinal(image: Bitmap, cropRect: RectF, spec: PhotoSpec): Bitmap {
-        val out = Bitmap.createBitmap(spec.pixelWidth, spec.pixelHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(Color.WHITE)
-
-        val scale = spec.pixelHeight / cropRect.height()
-        val drawLeft = -cropRect.left * scale
-        val drawTop = -cropRect.top * scale
-        val dst = RectF(drawLeft, drawTop, drawLeft + image.width * scale, drawTop + image.height * scale)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        canvas.drawBitmap(image, null, dst, paint)
-        return out
-    }
-
-    private fun downscaleIfNeeded(bitmap: Bitmap, maxDimension: Int): Bitmap {
-        val largest = max(bitmap.width, bitmap.height)
-        if (largest <= maxDimension) return bitmap
-        val scale = maxDimension.toFloat() / largest
-        val w = min((bitmap.width * scale).roundToInt(), maxDimension)
-        val h = min((bitmap.height * scale).roundToInt(), maxDimension)
-        return Bitmap.createScaledBitmap(bitmap, w, h, true)
-    }
-
-    private companion object {
+    companion object {
         /** Keeps segmentation + pixel blending fast and memory-safe on large camera images. */
-        const val MAX_DIMENSION = 2400
+        private const val MAX_DIMENSION = 2400
+
+        fun limited(bitmap: Bitmap): Bitmap {
+            val largest = max(bitmap.width, bitmap.height)
+            if (largest <= MAX_DIMENSION) return bitmap
+            val scale = MAX_DIMENSION.toFloat() / largest
+            val w = min((bitmap.width * scale).roundToInt(), MAX_DIMENSION)
+            val h = min((bitmap.height * scale).roundToInt(), MAX_DIMENSION)
+            return Bitmap.createScaledBitmap(bitmap, w, h, true)
+        }
+
+        /**
+         * The crop that meets the country's head size and eye line, and the one used, which is shifted
+         * to stay inside the photo when the original background is kept.
+         */
+        fun automaticCrop(prepared: PreparedPhoto, spec: PhotoSpec): Pair<Crop, Crop> {
+            val ideal = faceAwareCrop(prepared.face, prepared.source, spec)
+            return ideal to if (prepared.replacedBackground) ideal
+            else clampedInside(ideal, prepared.source.width, prepared.source.height)
+        }
+
+        fun render(prepared: PreparedPhoto, spec: PhotoSpec, edits: PhotoEdits): Bitmap {
+            val out = Bitmap.createBitmap(spec.pixelWidth, spec.pixelHeight, Bitmap.Config.ARGB_8888)
+            draw(Canvas(out), out.width.toFloat(), out.height.toFloat(), prepared, spec, edits)
+            return out
+        }
+
+        /**
+         * Draws the photo on white in a [width] × [height] frame: automatic crop, then the user's zoom,
+         * position and straightening, with the filter. The white stays white.
+         */
+        fun draw(
+            canvas: Canvas, width: Float, height: Float,
+            prepared: PreparedPhoto, spec: PhotoSpec, edits: PhotoEdits,
+        ) {
+            val crop = automaticCrop(prepared, spec).second
+            val scale = (height / crop.height).toFloat()
+            val zoom = edits.zoom.toFloat()
+            canvas.save()
+            canvas.clipRect(0f, 0f, width, height)
+            canvas.drawColor(Color.WHITE)
+            canvas.translate(
+                width / 2 + edits.offsetX.toFloat() * width * zoom,
+                height / 2 + edits.offsetY.toFloat() * height * zoom,
+            )
+            canvas.rotate(edits.straighten.toFloat())
+            canvas.scale(zoom, zoom)
+            val left = (-crop.centerX * scale).toFloat()
+            val top = (-crop.centerY * scale).toFloat()
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+            paint.colorFilter = edits.filter.matrix()?.let { ColorMatrixColorFilter(it) }
+            val image = prepared.image
+            canvas.drawBitmap(image, null, RectF(left, top, left + image.width * scale, top + image.height * scale), paint)
+            canvas.restore()
+        }
+
+        /**
+         * Shifts the crop so it stays inside the photo (no white bars over the original background).
+         * A crop larger than the photo is left as is.
+         */
+        private fun clampedInside(crop: Crop, width: Int, height: Int) = crop.copy(
+            left = if (crop.width <= width) crop.left.coerceIn(0.0, width - crop.width) else crop.left,
+            top = if (crop.height <= height) crop.top.coerceIn(0.0, height - crop.height) else crop.top,
+        )
+
+        /** Computes the crop rectangle in top-left pixel coordinates from face geometry. */
+        private fun faceAwareCrop(face: FaceInfo, bitmap: Bitmap, spec: PhotoSpec): Crop {
+            val bb = face.faceRect ?: return centeredCrop(bitmap.width, bitmap.height, spec)
+
+            // ML Kit's box covers roughly forehead → below chin; extend to approximate crown → chin.
+            val headHeight = bb.height() * 1.35
+            val cropHeight = headHeight / spec.headHeightFraction
+            val cropWidth = cropHeight * spec.aspectRatio
+
+            // Prefer real eye landmarks for the eye line; fall back to a fraction of the face box.
+            val eyeY = face.eyeY ?: (bb.top + bb.height() * 0.42)
+            return Crop(
+                bb.centerX() - cropWidth / 2, eyeY - cropHeight * (1 - spec.eyeLineFromBottom), cropWidth, cropHeight,
+            )
+        }
+
+        /** Fallback: centered crop to the spec aspect ratio. */
+        private fun centeredCrop(width: Int, height: Int, spec: PhotoSpec): Crop {
+            var cropW = width.toDouble()
+            var cropH = cropW / spec.aspectRatio
+            if (cropH > height) {
+                cropH = height.toDouble()
+                cropW = cropH * spec.aspectRatio
+            }
+            return Crop((width - cropW) / 2, (height - cropH) / 2, cropW, cropH)
+        }
     }
 }
